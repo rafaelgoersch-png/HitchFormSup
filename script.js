@@ -14,7 +14,7 @@ const simpleIds = [
   "desviosRecentes", "cacaDesviosCriticos", "incidentesQuaseAcidentes", "riscosPrincipais", "acoesMitigacao",
   "statusGeralSonda", "topDrive", "bombasLama", "bop", "sistemaSolidos", "geradores", "falhasRestricoes",
   "comportamento", "segurancaEquipe", "treinamento", "trocasEquipe", "climaOperacional",
-  "materiaisFalta", "servicosAndamento", "servicosProgramados", "pendenciasLogisticas",
+  "pendenciasLogisticasMateriais", "servicosAndamento", "servicosProgramados",
   "colunaLivreTitulo"
 ];
 
@@ -202,6 +202,12 @@ function normalizedCountTable(saved) {
 
 function setState(savedState) {
   setSimpleState(savedState || {});
+  // Rascunhos antigos guardam estes textos em dois campos.
+  const legacyLogistics = [savedState?.materiaisFalta, savedState?.pendenciasLogisticas]
+    .map(value => String(value ?? "").trim())
+    .filter(Boolean);
+  el("pendenciasLogisticasMateriais").value = savedState?.pendenciasLogisticasMateriais
+    ?? [...new Set(legacyLogistics)].join("\n");
 
   if (val("supervisorEntrando") && !val("supervisorSaindo")) syncSupervisor("supervisorEntrando");
   else if (val("supervisorSaindo") && !val("supervisorEntrando")) syncSupervisor("supervisorSaindo");
@@ -513,10 +519,9 @@ function buildOutput() {
     `• ${line("Clima operacional (avaliação do supervisor)", val("climaOperacional"))}`,
     "",
     "*4. Logística e Materiais*",
-    `• ${line("Materiais críticos em falta ou próximos do limite", val("materiaisFalta"))}`,
+    `• ${line("Pendências logísticas e materiais críticos", val("pendenciasLogisticasMateriais"))}`,
     `• ${line("Serviços em andamento", val("servicosAndamento"))}`,
     `• ${line("Serviços programados", val("servicosProgramados"))}`,
-    `• ${line("Pendências logísticas", val("pendenciasLogisticas"))}`,
     "",
     "*4.1 Materiais Recebidos*",
     bulletLines(state.materiaisRecebidos, materialOutputLine),

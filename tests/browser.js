@@ -62,6 +62,7 @@
       assert(cell('Caixas', 'hw5').value === '2' && cell('Caixas', 'hw4').value === ' 11 ', 'Moved value and pre-existing target survive reopen');
       assert(!byId('legacyHw').hidden && byId('legacyHwList').textContent.includes('Torre: 0'), 'Unassigned legacy zero reopens in separate panel');
       assert(!document.querySelector('[data-reassign-hw="Caixas"]'), 'Reassignment persists without reintroducing legacy value');
+      assert(byId('pendenciasLogisticasMateriais').value === 'Peça de reposição\nTransporte pendente', 'Merged logistics survives reopening');
       verifyLink(output());
       return;
     }
@@ -69,12 +70,20 @@
     await putDraft(legacyDraft);
     result.outputs.legacy = output();
     if (!window.__baseline) return;
-    const oldEmpty = window.__baseline.empty.replace('*6. Contagem de Coluna da Sonda*\n• -\n\n', '');
+    const migrateExpectedReport = text => text
+      .replace('• Materiais críticos em falta ou próximos do limite: -\n', '• Pendências logísticas e materiais críticos: -\n')
+      .replace('• Pendências logísticas: -\n', '');
+    const oldEmpty = migrateExpectedReport(window.__baseline.empty)
+      .replace('*6. Contagem de Coluna da Sonda*\n• -\n\n', '');
     assert(result.outputs.empty === oldEmpty, 'Blank report is unchanged apart from its omitted empty count section');
-    const reorderedLegacy = window.__baseline.legacy
+    const reorderedLegacy = migrateExpectedReport(window.__baseline.legacy)
       .replace('DCs 6 3/4": 7 | DCs 8": 3', 'DCs 8": 3 | DCs 6 3/4": 7')
       .replace('• Caixas: Heavy weight: 2\n', '');
     assert(result.outputs.legacy === reorderedLegacy, 'Legacy report changes only by tool order and pending HW');
+    assert(!byId('materiaisFalta') && !byId('pendenciasLogisticas'), 'Logistics uses a single control');
+    await putDraft({ ...legacyDraft, materiaisFalta: 'Peça de reposição', pendenciasLogisticas: 'Transporte pendente' });
+    assert(byId('pendenciasLogisticasMateriais').value === 'Peça de reposição\nTransporte pendente', 'Both old fields migrate into one control');
+    assert(output().includes('• Pendências logísticas e materiais críticos: Peça de reposição\nTransporte pendente'), 'Report emits both entries under one label');
     assert(!byId('legacyHw').hidden && !byId('legacyHwExportNotice').hidden && byId('legacyHwList').textContent.includes('Caixas: 2'), 'Legacy generic value is visible separately, with warning in preview');
     assert(cell('Caixas', 'hw5').value === '' && cell('Caixas', 'hw412').value === '' && cell('Caixas', 'hw4').value === '', 'Legacy generic value is never guessed into a size');
     assert(byId('supervisorEntrando').value === 'Antônio Marcos', 'Paired supervisor from an old draft still resolves');
@@ -91,7 +100,7 @@
     table.scrollLeft = 500;
     assert(table.scrollLeft > 0 && Math.abs(header.getBoundingClientRect().left - left) < 2, `Wide table scrolls independently while row header stays visible (${table.scrollLeft}, ${header.getBoundingClientRect().left - left})`);
     assert(document.documentElement.scrollWidth === document.documentElement.clientWidth, `Wide table does not overflow the full page (${document.documentElement.scrollWidth}/${document.documentElement.clientWidth})`);
-    const imported = { ...legacyDraft, countTable: { ...legacyDraft.countTable,
+    const imported = { ...legacyDraft, materiaisFalta: 'Peça de reposição', pendenciasLogisticas: 'Transporte pendente', countTable: { ...legacyDraft.countTable,
       Torre: { heavyWeight: 0 }, 'Poço': { ...legacyDraft.countTable['Poço'], dcs614: 0, hw5: '  em uso  ', dcs434: '  ' } } };
     await putDraft(imported);
     assert(cell('Poço', 'dcs614').value === '0', 'A numerical zero from JSON is preserved and shown');
@@ -111,6 +120,9 @@
     byId('saveDraftBtn').click();
     const state = localStorage.getItem('opsforms_passagem_servico_supervisao_v1');
     result.saved = { state, output: output() };
+    const savedDraft = JSON.parse(state);
+    assert(savedDraft.pendenciasLogisticasMateriais === 'Peça de reposição\nTransporte pendente' &&
+      !('materiaisFalta' in savedDraft) && !('pendenciasLogisticas' in savedDraft), 'Draft keeps only the merged logistics key');
     const savedTable = JSON.parse(state).countTable;
     assert(savedTable.Torre.hw412 === '7', 'Tool counts persist under the same draft key');
     assert(savedTable.Torre.heavyWeight === '0' && !Object.hasOwn(savedTable.Caixas, 'heavyWeight'), 'Pending old data are preserved; only explicitly moved entries leave the old key');
